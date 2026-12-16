@@ -206,7 +206,7 @@ export const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
 };
  */
 
-
+/* 
 import React from "react";
 import {
   Card,
@@ -407,6 +407,242 @@ INSTRUCCIONES PARA PREGUNTAS VÁLIDAS SOBRE ACUARIOS:
                       variant="light"
                       onPress={handleSendMessage}
                       isDisabled={!inputValue.trim()}
+                    >
+                      <Icon icon="lucide:send" className="text-sm" />
+                    </Button>
+                  }
+                />
+              </div>
+            </CardBody>
+          </Card>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}; */
+
+import React from "react";
+import {
+  Card,
+  CardBody,
+  CardHeader,
+  Input,
+  Button,
+  Avatar,
+  Divider,
+} from "@heroui/react";
+import { Icon } from "@iconify/react";
+import { motion, AnimatePresence } from "framer-motion";
+import { getAIResponse, ChatMessage } from "../../utils/aiRespose";
+import { useParametersRealTime } from "../../hooks/useParametersRealTime";
+import { useUserContext } from "../../context/userContext";
+import { ParametroTipo } from "../../interfaces";
+
+interface Message {
+  id: number;
+  text: string;
+  sender: "user" | "bot";
+  timestamp: Date;
+}
+
+interface ChatbotProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
+  const { acuarioSeleccionado } = useUserContext();
+  const { filteredParameters } = useParametersRealTime();
+
+  const [messages, setMessages] = React.useState<Message[]>([
+    {
+      id: 1,
+      text: "¡Hola! Soy AquaBot, tu asistente para el cuidado de tu acuario. ¿En qué puedo ayudarte hoy?",
+      sender: "bot",
+      timestamp: new Date(),
+    },
+  ]);
+
+  const [inputValue, setInputValue] = React.useState("");
+  const [isLoading, setIsLoading] = React.useState(false);
+  const messagesEndRef = React.useRef<HTMLDivElement>(null);
+
+  const handleSendMessage = () => {
+    const trimmedInput = inputValue.trim();
+    if (!trimmedInput || isLoading) return;
+
+    const userMessage: Message = {
+      id: Date.now(),
+      text: trimmedInput,
+      sender: "user",
+      timestamp: new Date(),
+    };
+
+    const updatedMessages = [...messages, userMessage];
+    setMessages(updatedMessages);
+    setInputValue("");
+    setIsLoading(true);
+
+    const parametersInfo = filteredParameters
+      .map((param) => {
+        if (param.tipo === ParametroTipo.TEMPERATURA) {
+          return `${param.tipo}: ${param.valor}°C (Ideal configurado: Min ${acuarioSeleccionado.temp_min}°C, Max ${acuarioSeleccionado.temp_max}°C)`;
+        }
+        if (param.tipo === ParametroTipo.PH) {
+          return `${param.tipo}: ${param.valor} (Ideal configurado: Min ${acuarioSeleccionado.ph_min}, Max ${acuarioSeleccionado.ph_max})`;
+        }
+        return `${param.tipo}: ${param.valor}`;
+      })
+      .join(", ");
+
+    // Enviamos los últimos 8 mensajes (excluyendo el saludo inicial) para dar memoria al bot
+    const chatHistory: ChatMessage[] = updatedMessages
+      .slice(1)
+      .slice(-8)
+      .map((msg) => ({
+        role: msg.sender === "user" ? "user" : "assistant",
+        content: msg.text,
+      }));
+
+    getAIResponse(
+      chatHistory,
+      (res: string) => {
+        const botMessage: Message = {
+          id: Date.now() + 1,
+          text: res,
+          sender: "bot",
+          timestamp: new Date(),
+        };
+
+        setMessages((prev) => [...prev, botMessage]);
+      },
+      {
+        systemRole: `Eres AquaBot, un asistente experto exclusivamente en el cuidado de acuarios de agua dulce y salada.
+
+REGLA ESTRICTA DE TEMÁTICA (PRIORIDAD MÁXIMA):
+Evalúa el mensaje actual del usuario JUNTO CON el historial previo de la conversación. Si la pregunta (o el hilo de la conversación) trata sobre acuarios, peces, plantas acuáticas, calidad del agua o equipamiento de peceras, respóndela.
+Si el tema es completamente ajeno a acuarios (por ejemplo: fútbol, política, tareas escolares, clima, etc.), IGNORA los datos del acuario y responde ÚNICAMENTE:
+"AquaBot está diseñado para responder únicamente preguntas relacionadas con acuarios."
+
+DATOS ACTUALES DEL ACUARIO DEL USUARIO:
+${parametersInfo || "No hay lecturas registradas actualmente."}
+
+INSTRUCCIONES DE RESPUESTA:
+- Escribe en texto plano: PROHIBIDO usar asteriscos (**), almohadillas (#) o Markdown. Usa guiones simples (-) y saltos de línea.
+- Sé breve, claro y directo.
+- Compara los valores con rigor matemático: un valor está dentro de rango si cumple Min <= valor <= Max. Si el rango configurado por el usuario es demasiado amplio (ej. pH 4.5 a 9), aclara si cumple su configuración pero advierte cuál es el rango biológico saludable estándar (ej. 6.5 a 7.5).
+- No inventes valores que no hayan sido proporcionados.`,
+        onFinally: () => setIsLoading(false),
+      }
+    );
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleSendMessage();
+    }
+  };
+
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading]);
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          className="fixed bottom-24 right-4 z-40 w-80 md:w-96"
+          initial={{ opacity: 0, y: 20, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.95 }}
+          transition={{ duration: 0.2 }}
+        >
+          <Card className="shadow-xl h-[450px] flex flex-col">
+            <CardHeader className="flex justify-between items-center bg-primary text-white">
+              <div className="flex items-center gap-2">
+                <Avatar
+                  src="https://img.heroui.chat/image/avatar?w=200&h=200&u=bot"
+                  size="sm"
+                  className="border-2 border-white"
+                />
+                <div>
+                  <p className="font-medium">AquaBot</p>
+                  <p className="text-xs opacity-80">Asistente de acuarios</p>
+                </div>
+              </div>
+              <Button
+                isIconOnly
+                variant="light"
+                size="sm"
+                onPress={onClose}
+                className="text-white"
+              >
+                <Icon icon="lucide:minimize-2" />
+              </Button>
+            </CardHeader>
+
+            <CardBody className="p-0 flex-grow flex flex-col">
+              <div className="flex-grow overflow-y-auto p-4 space-y-3">
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    className={`flex ${
+                      message.sender === "user"
+                        ? "justify-end"
+                        : "justify-start"
+                    }`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <div
+                      className={`max-w-[80%] rounded-lg p-3 ${
+                        message.sender === "user"
+                          ? "bg-primary text-white rounded-br-none"
+                          : "bg-default-100 rounded-bl-none"
+                      }`}
+                    >
+                      <p className="text-sm whitespace-pre-line">
+                        {message.text}
+                      </p>
+                      <p className="text-xs mt-1 opacity-70">
+                        {message.timestamp.toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                  </motion.div>
+                ))}
+                {isLoading && (
+                  <div className="flex justify-start">
+                    <div className="bg-default-100 rounded-lg rounded-bl-none p-3">
+                      <p className="text-sm opacity-70">Escribiendo...</p>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <Divider />
+
+              <div className="p-2 flex gap-2">
+                <Input
+                  placeholder="Escribe un mensaje..."
+                  value={inputValue}
+                  onValueChange={setInputValue}
+                  onKeyDown={handleKeyDown}
+                  isDisabled={isLoading}
+                  className="flex-grow input-no-zoom"
+                  size="sm"
+                  endContent={
+                    <Button
+                      isIconOnly
+                      color="primary"
+                      size="sm"
+                      variant="light"
+                      onPress={handleSendMessage}
+                      isDisabled={!inputValue.trim() || isLoading}
                     >
                       <Icon icon="lucide:send" className="text-sm" />
                     </Button>

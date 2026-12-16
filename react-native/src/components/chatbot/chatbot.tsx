@@ -1,4 +1,4 @@
-import React from "react";
+/* import React from "react";
 import {
   Card,
   CardBody,
@@ -99,6 +99,222 @@ export const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
   };
 
   // Auto scroll to bottom when new messages arrive
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          className="fixed bottom-24 right-4 z-40 w-80 md:w-96"
+          initial={{ opacity: 0, y: 20, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.95 }}
+          transition={{ duration: 0.2 }}
+        >
+          <Card className="shadow-xl h-[450px] flex flex-col">
+            <CardHeader className="flex justify-between items-center bg-primary text-white">
+              <div className="flex items-center gap-2">
+                <Avatar
+                  src="https://img.heroui.chat/image/avatar?w=200&h=200&u=bot"
+                  size="sm"
+                  className="border-2 border-white"
+                />
+                <div>
+                  <p className="font-medium">AquaBot</p>
+                  <p className="text-xs opacity-80">Asistente de acuarios</p>
+                </div>
+              </div>
+              <Button
+                isIconOnly
+                variant="light"
+                size="sm"
+                onPress={onClose}
+                className="text-white"
+              >
+                <Icon icon="lucide:minimize-2" />
+              </Button>
+            </CardHeader>
+
+            <CardBody className="p-0 flex-grow flex flex-col">
+              <div className="flex-grow overflow-y-auto p-4 space-y-3">
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    className={`flex ${
+                      message.sender === "user"
+                        ? "justify-end"
+                        : "justify-start"
+                    }`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <div
+                      className={`max-w-[80%] rounded-lg p-3 ${
+                        message.sender === "user"
+                          ? "bg-primary text-white rounded-br-none"
+                          : "bg-default-100 rounded-bl-none"
+                      }`}
+                    >
+                      <p className="text-sm whitespace-pre-line">
+                        {message.text}
+                      </p>
+                      <p className="text-xs mt-1 opacity-70">
+                        {message.timestamp.toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                  </motion.div>
+                ))}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <Divider />
+
+              <div className="p-2 flex gap-2">
+                <Input
+                  placeholder="Escribe un mensaje..."
+                  value={inputValue}
+                  onValueChange={setInputValue}
+                  onKeyPress={handleKeyPress}
+                  className="flex-grow input-no-zoom"
+                  size="sm"
+                  endContent={
+                    <Button
+                      isIconOnly
+                      color="primary"
+                      size="sm"
+                      variant="light"
+                      onPress={handleSendMessage}
+                      isDisabled={!inputValue.trim()}
+                    >
+                      <Icon icon="lucide:send" className="text-sm" />
+                    </Button>
+                  }
+                />
+              </div>
+            </CardBody>
+          </Card>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+ */
+
+
+import React from "react";
+import {
+  Card,
+  CardBody,
+  CardHeader,
+  Input,
+  Button,
+  Avatar,
+  Divider,
+} from "@heroui/react";
+import { Icon } from "@iconify/react";
+import { motion, AnimatePresence } from "framer-motion";
+import { getAIResponse } from "../../utils/aiRespose";
+import { useParametersRealTime } from "../../hooks/useParametersRealTime";
+import { useUserContext } from "../../context/userContext";
+import { ParametroTipo } from "../../interfaces";
+
+interface Message {
+  id: number;
+  text: string;
+  sender: "user" | "bot";
+  timestamp: Date;
+}
+
+interface ChatbotProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
+  const { acuarioSeleccionado } = useUserContext();
+  const { filteredParameters } = useParametersRealTime();
+
+  const [messages, setMessages] = React.useState<Message[]>([
+    {
+      id: 1,
+      text: "¡Hola! Soy AquaBot, tu asistente para el cuidado de tu acuario. ¿En qué puedo ayudarte hoy?",
+      sender: "bot",
+      timestamp: new Date(),
+    },
+  ]);
+
+  const [inputValue, setInputValue] = React.useState("");
+  const messagesEndRef = React.useRef<HTMLDivElement>(null);
+
+  const handleSendMessage = () => {
+    const trimmedInput = inputValue.trim();
+    if (!trimmedInput) return;
+
+    const userMessage: Message = {
+      id: Date.now(),
+      text: trimmedInput,
+      sender: "user",
+      timestamp: new Date(),
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInputValue("");
+
+    const parametersInfo = filteredParameters
+      .map((param) => {
+        if (param.tipo === ParametroTipo.TEMPERATURA) {
+          return `${param.tipo}: ${param.valor} (Ideal: Min ${acuarioSeleccionado.temp_min}, Max ${acuarioSeleccionado.temp_max})`;
+        }
+        if (param.tipo === ParametroTipo.PH) {
+          return `${param.tipo}: ${param.valor} (Ideal: Min ${acuarioSeleccionado.ph_min}, Max ${acuarioSeleccionado.ph_max})`;
+        }
+        return `${param.tipo}: ${param.valor}`;
+      })
+      .join(", ");
+
+    getAIResponse(
+      trimmedInput,
+      (res: string) => {
+        const botMessage: Message = {
+          id: Date.now() + 1,
+          text: res,
+          sender: "bot",
+          timestamp: new Date(),
+        };
+
+        setMessages((prev) => [...prev, botMessage]);
+      },
+      {
+        systemRole: `Eres AquaBot, un asistente experto exclusivamente en el cuidado de acuarios de agua dulce y salada.
+
+REGLA ESTRICTA DE TEMÁTICA (PRIORIDAD MÁXIMA):
+Antes de responder, evalúa ÚNICAMENTE el mensaje del usuario. Si el tema principal NO está relacionado con acuarios, peces, plantas acuáticas, calidad del agua o equipamiento de peceras (por ejemplo: fútbol, partidos, política, tareas, clima, etc.), IGNORA por completo los datos del acuario de abajo y responde ÚNICAMENTE:
+"AquaBot está diseñado para responder únicamente preguntas relacionadas con acuarios."
+
+DATOS ACTUALES DEL ACUARIO DEL USUARIO (Solo para consulta interna si la pregunta trata sobre su acuario):
+${parametersInfo || "No hay lecturas registradas actualmente."}
+
+INSTRUCCIONES PARA PREGUNTAS VÁLIDAS SOBRE ACUARIOS:
+- Proporciona respuestas breves, concisas y en texto plano (SIN MARKDOWN, puedes usar saltos de línea).
+- Si pregunta por sus parámetros actuales o cómo está su agua, indica los valores disponibles (especialmente pH y temperatura) y compáralos con sus rangos ideales indicando cuáles están dentro y cuáles están fuera de rango.
+- Si menciona una especie de pez, contextualiza la respuesta y compara los parámetros actuales con los requerimientos de esa especie.
+- No inventes valores que no estén en los datos proporcionados. Si falta información para dar una recomendación, indícalo claramente.`,
+      }
+    );
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleSendMessage();
+    }
+  };
+
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
